@@ -2,7 +2,7 @@ import { useState, type SubmitEvent } from 'react'
 import { Alert, Box, Button, Card, Container, TextField, Typography } from '@mui/material'
 import { Link, useNavigate } from 'react-router-dom'
 import { DEMO_USER_KEY, getDemoUser, type DemoUser } from '../entities/user/model'
-import { emailPattern } from '../shared/validation'
+
 
 function RegisterPage() {
   const navigate = useNavigate()
@@ -21,10 +21,7 @@ function RegisterPage() {
       setError('Имя пользователя должно содержать не менее 2 символов')
       return
     }
-    if (!emailPattern.test(email)) {
-      setError('Введите корректный адрес электронной почты')
-      return
-    }
+
     if (password.length < 6) {
       setError('Пароль должен содержать не менее 6 символов')
       return
@@ -49,7 +46,7 @@ function RegisterPage() {
       <Card className="form-card" sx={{ p: { xs: 3, sm: 5 } }}>
         <Typography variant="overline" color="primary.main">Создать аккаунт</Typography>
         <Typography variant="h4" sx={{ mb: 1, fontWeight: 700 }}>Регистрация</Typography>
-        <Box component="form" onSubmit={handleRegister} noValidate>
+        <Box component="form" onSubmit={handleRegister}>
           <TextField label="Имя пользователя" value={username} onChange={e => setUsername(e.target.value)} fullWidth required slotProps={{ htmlInput: { minLength: 2 } }} sx={{ mb: 2 }} />
           <TextField label="Электронная почта" type="email" value={email} onChange={e => setEmail(e.target.value)} fullWidth required sx={{ mb: 2 }} />
           <TextField label="Пароль" type="password" value={password} onChange={e => setPassword(e.target.value)} fullWidth required slotProps={{ htmlInput: { minLength: 6 } }} sx={{ mb: 2 }} />
