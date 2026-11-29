@@ -1,5 +1,4 @@
 import { BrowserRouter, Route, Routes } from 'react-router-dom'
-import { Container, Typography } from '@mui/material'
 import HomePage from './pages/HomePage'
 import ClassifierPage from './pages/ClassifierPage'
 import LoginPage from './pages/LoginPage'

@@ -6,23 +6,19 @@ export type CommentAnalysis = {
   sentiment: Sentiment
   createdAt: string
 }
-
-export const COMMENT_HISTORY_KEY = 'comment-classifier-history'
-
-export function getCommentHistory(): CommentAnalysis[] {
-  const value = localStorage.getItem(COMMENT_HISTORY_KEY)
-  if (!value) return []
-
-  try {
-    const parsed: unknown = JSON.parse(value)
-    return Array.isArray(parsed) ? parsed as CommentAnalysis[] : []
-  } catch {
-    localStorage.removeItem(COMMENT_HISTORY_KEY)
-    return []
-  }
+export type CommentResponse = {
+  id: number
+  text: string
+  sentiment: Sentiment
+  created_at: string
+  user_id: number
 }
 
-export function saveCommentAnalysis(analysis: CommentAnalysis): void {
-  const history = getCommentHistory()
-  localStorage.setItem(COMMENT_HISTORY_KEY, JSON.stringify([analysis, ...history]))
+export function mapCommentResponse(comment: CommentResponse): CommentAnalysis {
+  return {
+    id: String(comment.id),
+    text: comment.text,
+    sentiment: comment.sentiment,
+    createdAt: comment.created_at,
+  }
 }

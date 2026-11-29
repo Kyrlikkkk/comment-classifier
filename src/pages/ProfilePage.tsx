@@ -1,8 +1,9 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { Alert, Box, Button, Card, Chip, Container, Dialog, DialogActions, DialogContent, DialogTitle, Divider, Typography } from '@mui/material'
 import { Link, useNavigate } from 'react-router-dom'
-import { getCommentHistory, type CommentAnalysis } from '../entities/comment/model'
-import { CURRENT_USER_KEY, getCurrentUser } from '../entities/user/model'
+import { mapCommentResponse, type CommentAnalysis, type CommentResponse } from '../entities/comment/model'
+import { CURRENT_USER_KEY, getCurrentUser, ACCESS_TOKEN_KEY, REFRESH_TOKEN_KEY, type User } from '../entities/user/model'
+import { authenticatedFetch } from '../shared/api'
 
 function formatDate(value: string): string {
   return new Intl.DateTimeFormat('ru-RU', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value))
@@ -22,13 +23,86 @@ function CommentCard({ item }: { item: CommentAnalysis }) {
 function ProfilePage() {
   const navigate = useNavigate()
   const [showHistory, setShowHistory] = useState(false)
-  const [user] = useState(getCurrentUser)
-  const [history] = useState(getCommentHistory)
+  const [user, setUser] = useState(getCurrentUser)
+  const [profileError, setProfileError] = useState('')
+  const [history, setHistory] = useState<CommentAnalysis[]>([])
+  useEffect(() => {
+  let active = true
 
-  function handleLogout() {
-    localStorage.removeItem(CURRENT_USER_KEY)
-    navigate('/login')
+  async function loadCurrentUser() {
+    try {
+      const response = await authenticatedFetch('/auth/me')
+
+      if (!active) return
+
+      if (!response.ok) {
+        if (response.status === 401) {
+          setUser(null)
+          localStorage.removeItem(CURRENT_USER_KEY)
+          localStorage.removeItem(ACCESS_TOKEN_KEY)
+          localStorage.removeItem(REFRESH_TOKEN_KEY)
+        } else {
+          setProfileError('Не удалось загрузить данные профиля')
+        }
+        return
+      }
+
+      const currentUser = (await response.json()) as User
+
+      if (!active) return
+
+      setUser(currentUser)
+      localStorage.setItem(CURRENT_USER_KEY, JSON.stringify(currentUser))
+
+      const commentsResponse = await authenticatedFetch('/comments/')
+
+      if (!commentsResponse.ok) {
+        if (active) {
+          setProfileError('Не удалось загрузить историю комментариев')
+        }
+        return
+      }
+
+      const comments = (await commentsResponse.json()) as CommentResponse[]
+
+      if (active) {
+        setHistory(comments.map(mapCommentResponse))
+      }
+    } catch {
+      if (active) {
+        setProfileError('Не удалось связаться с сервером')
+      }
+    }
   }
+
+  void loadCurrentUser()
+
+  return () => {
+    active = false
+  }
+}, [])
+
+  async function handleLogout() {
+  const refreshToken = localStorage.getItem(REFRESH_TOKEN_KEY)
+
+  if (refreshToken) {
+    try {
+      await fetch('http://127.0.0.1:8000/auth/logout', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ refresh_token: refreshToken }),
+      })
+    } catch {
+      // Даже если сервер недоступен, очистим данные на клиенте.
+    }
+  }
+
+  localStorage.removeItem(ACCESS_TOKEN_KEY)
+  localStorage.removeItem(REFRESH_TOKEN_KEY)
+  localStorage.removeItem(CURRENT_USER_KEY)
+
+  navigate('/login')
+}
 
   return (
     <Container maxWidth="md" className="page-enter" sx={{ py: { xs: 4, sm: 7 } }}>
@@ -38,6 +112,11 @@ function ProfilePage() {
           <Typography variant="h4" sx={{ fontWeight: 700 }}>Личный кабинет</Typography>
         </Box>
         <Box sx={{ p: { xs: 3, sm: 4 } }}>
+          {profileError && (
+            <Alert severity="error" sx={{ mb: 2 }}>
+              {profileError}
+            </Alert>
+          )}
           {!user ? <Alert severity="info" action={<Button component={Link} to="/login" color="inherit">Войти</Button>}>
             Чтобы посмотреть профиль, войдите в аккаунт.
           </Alert> : <>
