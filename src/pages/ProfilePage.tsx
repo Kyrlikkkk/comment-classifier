@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react'
-import { Alert, Box, Button, Card, Chip, Container, Dialog, DialogActions, DialogContent, DialogTitle, Divider, Typography } from '@mui/material'
+import { Alert, Box, Button, Card, Chip, Container, Dialog, DialogActions, DialogContent, DialogTitle, Divider, TextField, Typography } from '@mui/material'
 import { Link, useNavigate } from 'react-router-dom'
-import { mapCommentResponse, type CommentAnalysis, type CommentResponse } from '../entities/comment/model'
+import { classifySentiment, mapCommentResponse, type CommentAnalysis, type CommentResponse } from '../entities/comment/model'
 import { CURRENT_USER_KEY, getCurrentUser, ACCESS_TOKEN_KEY, REFRESH_TOKEN_KEY, type User } from '../entities/user/model'
 import { authenticatedFetch } from '../shared/api'
 
@@ -9,13 +9,27 @@ function formatDate(value: string): string {
   return new Intl.DateTimeFormat('ru-RU', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value))
 }
 
-function CommentCard({ item }: { item: CommentAnalysis }) {
+function CommentCard({
+  item,
+  onEdit,
+  onDelete,
+}: {
+  item: CommentAnalysis
+  onEdit: (item: CommentAnalysis) => void
+  onDelete: (id: string) => void
+}) {
   const positive = item.sentiment === 'positive'
   return <Card variant="outlined" sx={{ p: 2.5, borderRadius: 2 }}>
     <Typography sx={{ mb: 1 }}>{item.text}</Typography>
     <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
       <Chip label={positive ? 'Положительный' : 'Отрицательный'} color={positive ? 'success' : 'error'} size="small" />
       <Typography variant="caption" color="text.secondary">{formatDate(item.createdAt)}</Typography>
+      <Button size="small" onClick={() => onEdit(item)}>
+        Изменить
+      </Button>
+      <Button color="error" size="small" onClick={() => onDelete(item.id)}>
+        Удалить
+      </Button>
     </Box>
   </Card>
 }
@@ -26,6 +40,10 @@ function ProfilePage() {
   const [user, setUser] = useState(getCurrentUser)
   const [profileError, setProfileError] = useState('')
   const [history, setHistory] = useState<CommentAnalysis[]>([])
+  const [editingComment, setEditingComment] = useState<CommentAnalysis | null>(null)
+  const [editText, setEditText] = useState('')
+  const [editError, setEditError] = useState('')
+  const [editLoading, setEditLoading] = useState(false)
   useEffect(() => {
   let active = true
 
@@ -82,6 +100,76 @@ function ProfilePage() {
   }
 }, [])
 
+  async function handleDeleteComment(commentId: string) {
+    setProfileError('')
+
+    try {
+      const response = await authenticatedFetch(`/comments/${commentId}`, {
+        method: 'DELETE',
+      })
+
+      if (!response.ok) {
+        setProfileError('Не удалось удалить комментарий')
+        return
+      }
+
+      setHistory(current =>
+        current.filter(comment => comment.id !== commentId),
+      )
+    } catch {
+      setProfileError('Не удалось связаться с сервером')
+    }
+  }
+
+  function startEditing(comment: CommentAnalysis) {
+    setEditingComment(comment)
+    setEditText(comment.text)
+    setEditError('')
+    setShowHistory(false)
+  }
+
+  async function handleSaveEdit() {
+    if (!editingComment) return
+
+    const text = editText.trim()
+    if (!text) {
+      setEditError('Введите текст комментария')
+      return
+    }
+
+    const sentiment = classifySentiment(text)
+
+    setEditLoading(true)
+    setEditError('')
+
+    try {
+      const response = await authenticatedFetch(`/comments/${editingComment.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text, sentiment }),
+      })
+
+      if (!response.ok) {
+        setEditError('Не удалось сохранить изменения')
+        return
+      }
+
+      const updatedComment = (await response.json()) as CommentResponse
+      const updatedAnalysis = mapCommentResponse(updatedComment)
+
+      setHistory(current =>
+        current.map(comment =>
+          comment.id === updatedAnalysis.id ? updatedAnalysis : comment,
+        ),
+      )
+      setEditingComment(null)
+    } catch {
+      setEditError('Не удалось связаться с сервером')
+    } finally {
+      setEditLoading(false)
+    }
+  }
+
   async function handleLogout() {
   const refreshToken = localStorage.getItem(REFRESH_TOKEN_KEY)
 
@@ -137,7 +225,7 @@ function ProfilePage() {
               <Chip label={`${history.length} всего`} variant="outlined" />
             </Box>
             {history.length === 0 ? <Alert severity="info">История пока пуста. Попробуйте проанализировать комментарий.</Alert> :
-              <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>{history.slice(0, 2).map(item => <CommentCard key={item.id} item={item} />)}</Box>}
+              <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>{history.slice(0, 2).map(item => <CommentCard key={item.id} item={item} onEdit={startEditing} onDelete={handleDeleteComment} />)}</Box>}
             <Box sx={{ display: 'flex', flexDirection: { xs: 'column', sm: 'row' }, gap: 1.5, mt: 3 }}>
               <Button component={Link} to="/classifier" variant="contained">Новый анализ</Button>
               <Button variant="outlined" onClick={() => setShowHistory(true)} disabled={history.length === 0}>Вся история</Button>
@@ -148,8 +236,43 @@ function ProfilePage() {
       </Card>
       <Dialog open={showHistory} onClose={() => setShowHistory(false)} fullWidth maxWidth="sm">
         <DialogTitle>История запросов</DialogTitle>
-        <DialogContent dividers><Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>{history.map(item => <CommentCard key={item.id} item={item} />)}</Box></DialogContent>
+        <DialogContent dividers><Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>{history.map(item => <CommentCard key={item.id} item={item} onEdit={startEditing} onDelete={handleDeleteComment} />)}</Box></DialogContent>
         <DialogActions><Button onClick={() => setShowHistory(false)}>Закрыть</Button></DialogActions>
+      </Dialog>
+      <Dialog
+        open={editingComment !== null}
+        onClose={() => {
+          if (!editLoading) setEditingComment(null)
+        }}
+        fullWidth
+        maxWidth="sm"
+      >
+        <DialogTitle>Редактировать комментарий</DialogTitle>
+        <DialogContent dividers>
+          {editError && <Alert severity="error" sx={{ mb: 2 }}>{editError}</Alert>}
+          <TextField
+            autoFocus
+            label="Текст комментария"
+            value={editText}
+            onChange={event => setEditText(event.target.value)}
+            fullWidth
+            multiline
+            minRows={3}
+            sx={{ mt: 1 }}
+          />
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setEditingComment(null)} disabled={editLoading}>
+            Отмена
+          </Button>
+          <Button
+            variant="contained"
+            onClick={handleSaveEdit}
+            disabled={editLoading || !editText.trim()}
+          >
+            {editLoading ? 'Сохраняем…' : 'Сохранить'}
+          </Button>
+        </DialogActions>
       </Dialog>
     </Container>
   )

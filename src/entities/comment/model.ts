@@ -1,5 +1,12 @@
 export type Sentiment = 'positive' | 'negative'
 
+const negativeWords = ['плохо', 'ужасно', 'ненавижу', 'плохой', 'отвратительно', 'ужасный', 'не понрав']
+
+export function classifySentiment(text: string): Sentiment {
+  const lowerText = text.toLowerCase()
+  return negativeWords.some(word => lowerText.includes(word)) ? 'negative' : 'positive'
+}
+
 export type CommentAnalysis = {
   id: string
   text: string

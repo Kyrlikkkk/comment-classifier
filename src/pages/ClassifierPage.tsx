@@ -1,9 +1,7 @@
 import { useEffect, useState, type SubmitEvent } from 'react'
 import { Alert, Button, Card, CircularProgress, Container, Stack, TextField, Typography } from '@mui/material'
 import { authenticatedFetch } from '../shared/api'
-import { mapCommentResponse, type CommentAnalysis, type CommentResponse } from '../entities/comment/model'
-
-const negativeWords = ['плохо', 'ужасно', 'ненавижу', 'плохой', 'отвратительно', 'ужасный', 'не понрав']
+import { classifySentiment, mapCommentResponse, type CommentAnalysis, type CommentResponse } from '../entities/comment/model'
 
 function ClassifierPage() {
   const [comment, setComment] = useState('')
@@ -59,8 +57,7 @@ function ClassifierPage() {
     setLoading(true)
     window.setTimeout(async () => {
       try {
-        const lowerText = text.toLowerCase()
-        const sentiment: CommentAnalysis['sentiment'] = negativeWords.some(word => lowerText.includes(word)) ? 'negative' : 'positive'
+        const sentiment = classifySentiment(text)
         const response = await authenticatedFetch('/comments/', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
